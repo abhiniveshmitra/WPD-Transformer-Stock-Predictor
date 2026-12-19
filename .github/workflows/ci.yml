@@ -32,4 +32,19 @@ jobs:
         run: flake8 --select=E9,F63,F7,F82 src tests stock_predictor.py
 
       - name: Run unit, causality perturbation, and smoke tests
-        run: pytest -v
+        run: |
+          set +e
+          pytest -v --tb=short --junitxml=pytest-report.xml
+          rc=$?
+          if [ $rc -ne 0 ] && [ -f pytest-report.xml ]; then
+            python - <<'EOF'
+          import xml.etree.ElementTree as ET
+          root = ET.parse("pytest-report.xml").getroot()
+          for tc in root.iter("testcase"):
+              for el in list(tc.findall("failure")) + list(tc.findall("error")):
+                  msg = (el.get("message", "") + " | " + (el.text or "")[-400:]).replace("\n", " ").replace("\r", " ")
+                  print(f"::error title={tc.get('classname')}.{tc.get('name')}::{msg[:800]}")
+          EOF
+          fi
+          rm -f pytest-report.xml
+          exit $rc

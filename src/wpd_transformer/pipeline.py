@@ -890,6 +890,9 @@ def run_predict_live(
         pos = float(np.clip(np.tanh(z_sig) * (cfg.backtest.target_volatility / np.sqrt(252.0)) / max(dvol, 0.002), -cfg.backtest.max_leverage, cfg.backtest.max_leverage))
         if abs(z_sig) < cfg.backtest.signal_deadzone:
             pos = 0.0
+        q10_aci = float(min(q_raw[0] - cqr_margin, q_raw[1] - 1e-4))
+        q50_val = float(q_raw[1])
+        q90_aci = float(max(q_raw[2] + cqr_margin, q_raw[1] + 1e-4))
         rows.append(
             {
                 "issued_at_utc": issued_at,
@@ -897,9 +900,9 @@ def run_predict_live(
                 "ticker": t,
                 "horizon_days": cfg.features.primary_horizon,
                 "pred_vol_norm_ret": pred_m,
-                "q10_aci": float(q_raw[0] - cqr_margin),
-                "q50": float(q_raw[1]),
-                "q90_aci": float(q_raw[2] + cqr_margin),
+                "q10_aci": q10_aci,
+                "q50": q50_val,
+                "q90_aci": q90_aci,
                 "prob_up": p_up,
                 "daily_vol": dvol,
                 "suggested_pos": pos,

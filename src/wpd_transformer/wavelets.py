@@ -114,7 +114,7 @@ def causal_modwpt_1d(
     sub = arr[start:].copy()
     # Causal-only forward fill for any interior NaNs
     if not np.all(np.isfinite(sub)):
-        sub = pd.Series(sub).ffill().to_numpy(dtype=np.float64)
+        sub = pd.Series(sub).ffill().to_numpy(dtype=np.float64, copy=True)
 
     h, g = get_modwt_filters(wavelet)
     packets: List[np.ndarray] = [sub]
@@ -196,7 +196,7 @@ def causal_rolling_wpd_1d(
     node_paths = [node.path for node in template_wp.get_level(level, "freq")]
 
     for end in range(window - 1, t):
-        seg = arr[end - window + 1 : end + 1]
+        seg = np.array(arr[end - window + 1 : end + 1], dtype=np.float64, copy=True)
         if not np.all(np.isfinite(seg)):
             continue
         wp = pywt.WaveletPacket(data=seg, wavelet=wavelet, mode="symmetric", maxlevel=level)
@@ -281,7 +281,7 @@ def legacy_noncausal_wpd_2d(X: np.ndarray, wavelet: str = "db3", level: int = 2)
     k = 2**level
     out = np.full((t, c, k), np.nan, dtype=np.float64)
     for col_idx in range(c):
-        vals = pd.Series(arr[:, col_idx]).ffill().fillna(0.0).to_numpy(dtype=np.float64)
+        vals = pd.Series(arr[:, col_idx]).ffill().fillna(0.0).to_numpy(dtype=np.float64, copy=True)
         wp = pywt.WaveletPacket(data=vals, wavelet=wavelet, mode="symmetric", maxlevel=level)
         nodes = [node.path for node in wp.get_level(level, "natural")]
         for b_idx, path in enumerate(nodes):

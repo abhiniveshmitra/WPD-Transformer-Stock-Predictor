@@ -34,6 +34,7 @@ def test_legacy_symmetric_wpd_actually_leaks_future() -> None:
     x = rng.normal(0.0, 1.0, size=(200, 1))
     x_mut = x.copy()
     x_mut[121:] += 50.0
+    x.setflags(write=False)  # mirrors read-only pandas Copy-on-Write views
     y1 = legacy_noncausal_wpd_2d(x, wavelet="db3", level=2)
     y2 = legacy_noncausal_wpd_2d(x_mut, wavelet="db3", level=2)
     leak = float(np.max(np.abs(y1[:121] - y2[:121])))

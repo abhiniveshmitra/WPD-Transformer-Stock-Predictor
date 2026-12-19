@@ -1,0 +1,124 @@
+# Default configuration for WPD-Transformer Stock Predictor v2.0
+
+data:
+  start_date: "2016-01-01"
+  end_date: null                # null = latest available trading day
+  period: "10y"                 # used only if start_date is null
+  cache_dir: "data_cache"
+  use_cache: true
+  use_fred: false               # auto-enabled when FRED_API_KEY env var is set
+  use_sector_etfs: true         # SPDR sector ETFs (XLK, XLV, XLF, ...) for sector-relative features/targets
+  use_earnings_events: false    # optional realized earnings-date proximity (strictly past dates)
+  use_sec_fundamentals: false   # optional filing-date-lagged SEC EDGAR XBRL fundamentals
+  pit_universe_csv: null        # optional CSV (Date, Ticker, Sector, InUniverse) for survivorship-free tests
+  macro_proxies:
+    - "^VIX"
+    - "^TNX"
+    - "^IRX"
+    - "^TYX"
+    - "SPY"
+    - "QQQ"
+    - "TLT"
+    - "HYG"
+    - "GLD"
+    - "DX-Y.NYB"
+    - "CL=F"
+  default_ticker: "MSFT"
+  panel_tickers:
+    Technology: ["AAPL", "MSFT", "GOOGL", "NVDA", "AMD", "INTC", "CSCO", "ADBE", "ORCL", "IBM"]
+    Healthcare: ["JNJ", "PFE", "MRK", "ABT", "LLY", "UNH", "TMO", "MDT", "BMY", "GILD"]
+    Financials: ["JPM", "BAC", "WFC", "C", "GS", "MS", "AXP", "BLK", "SCHW", "PNC"]
+    Consumer_Discretionary: ["AMZN", "TSLA", "HD", "NKE", "SBUX", "MCD", "LOW", "TJX", "F", "GM"]
+    Industrials: ["BA", "CAT", "GE", "HON", "MMM", "UNP", "LMT", "FDX", "DE", "CSX"]
+    Energy: ["XOM", "CVX", "SLB", "COP", "EOG", "OXY", "VLO", "MPC", "PSX", "KMI"]
+    Utilities: ["NEE", "DUK", "SO", "D", "EXC", "AEP", "SRE", "XEL", "PEG", "ED"]
+    Consumer_Staples: ["PG", "KO", "PEP", "WMT", "COST", "PM", "MO", "CL", "KMB", "GIS"]
+    Communication_Services: ["META", "NFLX", "DIS", "VZ", "T", "CMCSA", "CHTR", "TMUS", "EA", "TTWO"]
+    Materials: ["LIN", "SHW", "ECL", "DOW", "NEM", "FCX", "APD", "NUE", "MLM", "VMC"]
+
+wavelet:
+  enabled: true
+  wavelet: "db2"                # orthogonal wavelet (db2 has short causal warmup: 21d @ level=3)
+  level: 3                      # 2^3 = 8 strictly causal sequency-ordered frequency packets
+  method: "modwpt"              # 'modwpt' (strictly causal à trous FIR filter bank) or 'rolling_wpd'
+  rolling_window: 64            # used only when method='rolling_wpd'
+
+features:
+  horizons: [1, 5, 20]          # multi-horizon forward log returns for auxiliary supervision
+  primary_horizon: 5            # primary evaluation & trading horizon (days)
+  target_type: "excess_vol_norm" # 'raw', 'excess', 'vol_norm', 'excess_vol_norm'
+  cross_sectional_zscore: true  # enabled in panel mode (applied per date across tickers)
+  clip_zscore: 5.0
+  vol_window: 20
+
+model:
+  seq_length: 64
+  patch_len: 8
+  patch_stride: 4
+  d_model: 64
+  nhead: 4
+  num_layers: 2
+  ffn_mult: 2.0
+  dropout: 0.2
+  drop_path: 0.1
+  use_revin: true
+  use_spectral_attn: true
+  use_freq_gating: true
+  use_asset_embeddings: true
+  use_cross_sectional_attn: false # optional stock-to-stock attention on same date (panel mode)
+  use_learnable_wavelet: false    # optional end-to-end differentiable causal MODWPT initialized from db2
+  embedding_dim: 8
+  quantiles: [0.1, 0.5, 0.9]
+
+training:
+  epochs: 40
+  batch_size: 128
+  lr: 0.001
+  weight_decay: 0.01
+  warmup_ratio: 0.1
+  grad_clip: 1.0
+  patience: 8
+  ema_decay: 0.995
+  use_amp: true
+  seeds: [42, 1337]
+  num_workers: 0
+  huber_delta: 1.5
+  ic_loss_weight: 0.3
+  quantile_loss_weight: 0.5
+  dir_loss_weight: 0.25
+  primary_horizon_weight: 1.0
+  aux_horizon_weight: 0.35
+
+cv:
+  n_splits: 4
+  min_train_days: 756           # ~3 trading years minimum training window
+  val_ratio: 0.2                # fraction of train end reserved for early stopping (purged!)
+  test_days: 252                # ~1 trading year per walk-forward fold
+  embargo_days: 5               # >= max gap to mitigate autocorrelation leakage
+  expanding: true               # true = expanding window, false = rolling window
+
+backtest:
+  transaction_cost_bps: 5.0     # per-side commission + half-spread
+  slippage_bps: 2.0             # additional per-side market impact
+  short_borrow_bps_annual: 50.0 # annualized short borrow cost
+  target_volatility: 0.15       # annualized vol target
+  max_leverage: 1.5
+  signal_deadzone: 0.15         # ignore tiny noisy predictions to cut turnover
+  signal_smoothing: 0.3         # EMA smoothing on target position (1.0 = no smoothing)
+  long_only: false
+  top_k_frac: 0.2               # cross-sectional portfolio: enter top/bottom 20%
+  rebalance_every: 5            # align with primary_horizon to minimize turnover
+  use_dynamic_rf: true          # subtract causal ^IRX 13-week T-bill yield for excess-return Sharpe
+  conformal_alpha: 0.20         # ACI target miscoverage (0.20 -> nominal 80% coverage)
+  conformal_gamma: 0.05         # ACI online adaptation step size
+  conformal_window: 120         # trailing realized CQR residual window
+  portfolio_method: "hysteresis" # 'equal_topk', 'hysteresis', or 'mvo_turnover'
+  exit_top_frac: 0.35           # rank-hysteresis exit buffer (holds incumbents until rank < top 35%)
+  mvo_risk_aversion: 10.0       # Ledoit-Wolf MVO risk aversion
+  mvo_turnover_penalty: 0.002   # smooth L1 turnover penalty
+  mvo_max_weight: 0.20          # single-name cap
+  use_multi_horizon_blend: true # trade blended [1d, 5d, 20d] signal head in addition to primary horizon
+  ensemble_shrinkage: 0.5       # shrink val-IC ensemble weights toward equal weighting
+  use_mlflow: false             # mirror JSONL experiment logs to MLflow if installed
+
+output_dir: "outputs"
